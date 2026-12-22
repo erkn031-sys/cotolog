@@ -1,35 +1,151 @@
-import React, { useEffect, useState } from 'react'
-import { shops, defaultShopId } from './data/shops'
+import React, { useEffect, useMemo, useState } from 'react'
+import { Lock } from 'lucide-react'
+import { useShops } from './hooks/useShops'
 import { useCart } from './hooks/useCart'
+import { applyShopTheme } from './utils/theme'
 import { ShopHeader } from './components/ShopHeader'
 import { StickyNav } from './components/StickyNav'
 import { MenuGrid } from './components/MenuGrid'
 import { DishSheet } from './components/DishSheet'
 import { CartBar } from './components/CartBar'
 import { CartBottomSheet } from './components/CartBottomSheet'
+import { AdminLogin } from './admin/AdminLogin'
+import { AdminPanel } from './admin/AdminPanel'
 
-// адрес страницы не меняется во время работы, поэтому читаем его один раз
-const requested = new URLSearchParams(window.location.search).get('shop')
-const shopId = Object.hasOwn(shops, requested) ? requested : defaultShopId
-const shop = shops[shopId]
-const categories = ['Все', ...shop.categories]
+const AUTH_SESSION_KEY = 'menu_template_admin_authed_v1'
+
+function parseRoute() {
+  const params = new URLSearchParams(window.location.search)
+  const isAdmin =
+    window.location.pathname.replace(/\/+$/, '') === '/admin' ||
+    params.get('admin') === '1'
+  const shopParam = params.get('shop')
+  return { isAdmin, shopParam }
+}
 
 function App() {
+  const store = useShops()
+  const [route, setRoute] = useState(parseRoute)
+  const [adminAuthed, setAdminAuthed] = useState(() => {
+    try {
+      return sessionStorage.getItem(AUTH_SESSION_KEY) === '1'
+    } catch {
+      return false
+    }
+  })
+
+  const shopId =
+    route.shopParam && Object.hasOwn(store.shops, route.shopParam)
+      ? route.shopParam
+      : store.defaultShopId
+  const shop = store.shops[shopId] || store.shops[store.defaultShopId]
+
   const [searchQuery, setSearchQuery] = useState('')
   const [activeCategory, setActiveCategory] = useState('Все')
   const [cartOpen, setCartOpen] = useState(false)
   const [detailItem, setDetailItem] = useState(null)
-  const { cart, customerInfo, subtotal, addItem, updateQty, setCustomer } = useCart(shopId)
+
+  const {
+    cart,
+    customerInfo,
+    subtotal,
+    addItem,
+    removeItem,
+    updateQty,
+    clearCart,
+    setCustomer,
+  } = useCart(shopId, shop.items)
+
+  const categories = useMemo(() => {
+    const visibleCategories = shop.categories.filter((cat) =>
+      shop.items.some((item) => item.available !== false && item.category === cat)
+    )
+    return ['Все', ...visibleCategories]
+  }, [shop.categories, shop.items])
+
+  useEffect(() => {
+    if (activeCategory !== 'Все' && !categories.includes(activeCategory)) {
+      setActiveCategory('Все')
+    }
+  }, [categories, activeCategory])
+
+  useEffect(() => {
+    const onPopState = () => setRoute(parseRoute())
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [])
+
+  useEffect(() => {
+    applyShopTheme(shop.theme)
+  }, [shop.theme])
+
+  useEffect(() => {
+    document.title = route.isAdmin ? `Админка — ${shop.name}` : `${shop.name} — Меню`
+  }, [route.isAdmin, shop.name])
+
+  const navigate = (nextIsAdmin, nextShopId = shopId) => {
+    const query = nextShopId && nextShopId !== store.defaultShopId
+      ? `?shop=${encodeURIComponent(nextShopId)}`
+      : ''
+    const url = `${nextIsAdmin ? '/admin' : '/'}${query}`
+    window.history.pushState({}, '', url)
+    setRoute({ isAdmin: nextIsAdmin, shopParam: nextShopId })
+    window.scrollTo({ top: 0 })
+  }
+
+  const handleSelectShop = (nextId) => {
+    navigate(route.isAdmin, nextId)
+  }
+
+  const handleAdminLogin = () => {
+    try {
+      sessionStorage.setItem(AUTH_SESSION_KEY, '1')
+    } catch {
+      // ignore
+    }
+    setAdminAuthed(true)
+  }
+
+  const handleAdminLogout = () => {
+    try {
+      sessionStorage.removeItem(AUTH_SESSION_KEY)
+    } catch {
+      // ignore
+    }
+    setAdminAuthed(false)
+    navigate(false, shopId)
+  }
+
+  if (route.isAdmin) {
+    if (!adminAuthed) {
+      return (
+        <AdminLogin
+          shopName={shop.name}
+          onSuccess={handleAdminLogin}
+          onBack={() => navigate(false, shopId)}
+        />
+      )
+    }
+    return (
+      <AdminPanel
+        store={store}
+        activeShopId={shopId}
+        onSelectShop={handleSelectShop}
+        onOpenStorefront={() => navigate(false, shopId)}
+        onLogout={handleAdminLogout}
+      />
+    )
+  }
 
   const deliveryType = customerInfo.deliveryType || 'delivery'
 
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', shop.theme.mode)
-  }, [])
-
   return (
-    <div className="min-h-screen">
-      <ShopHeader shop={shop} />
+    <div className="min-h-screen flex flex-col">
+      <ShopHeader
+        shop={shop}
+        showAdminShortcut={adminAuthed}
+        onOpenAdmin={() => navigate(true, shopId)}
+      />
 
       <StickyNav
         categories={categories}
@@ -39,19 +155,39 @@ function App() {
         onSearchChange={setSearchQuery}
       />
 
-      <MenuGrid
-        items={shop.items}
-        activeCategory={activeCategory}
-        searchQuery={searchQuery}
-        cart={cart}
+      <div className="flex-1">
+        <MenuGrid
+          items={shop.items}
+          categories={shop.categories}
+          currency={shop.currency}
+          activeCategory={activeCategory}
+          searchQuery={searchQuery}
+          cart={cart}
+          onAdd={addItem}
+          onUpdate={updateQty}
+          onDetail={setDetailItem}
+        />
+      </div>
+
+      <footer className="shop-footer">
+        <button
+          type="button"
+          onClick={() => navigate(true, shopId)}
+          className="shop-admin-link"
+        >
+          <Lock className="w-3.5 h-3.5" />
+          Управление меню
+        </button>
+      </footer>
+
+      <CartBar cart={cart} currency={shop.currency} onClick={() => setCartOpen(true)} />
+
+      <DishSheet
+        item={detailItem}
+        currency={shop.currency}
+        onClose={() => setDetailItem(null)}
         onAdd={addItem}
-        onUpdate={updateQty}
-        onDetail={setDetailItem}
       />
-
-      <CartBar cart={cart} onClick={() => setCartOpen(true)} />
-
-      <DishSheet item={detailItem} onClose={() => setDetailItem(null)} onAdd={addItem} />
 
       <CartBottomSheet
         isOpen={cartOpen}
@@ -62,10 +198,13 @@ function App() {
         subtotal={subtotal}
         deliveryFee={shop.deliveryFee ?? 0}
         freeDeliveryFrom={shop.freeDeliveryFrom ?? 0}
+        minOrder={shop.minOrder ?? 0}
         deliveryType={deliveryType}
         onDeliveryTypeChange={(type) => setCustomer({ ...customerInfo, deliveryType: type })}
         shop={shop}
-        onCheckout={updateQty}
+        onUpdateQty={updateQty}
+        onRemoveItem={removeItem}
+        onClearCart={clearCart}
       />
     </div>
   )

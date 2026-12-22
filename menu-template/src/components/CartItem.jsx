@@ -1,8 +1,8 @@
 import React from 'react'
 import { Minus, Plus, Trash2 } from 'lucide-react'
-import { tenge } from './format'
+import { formatPrice } from '../utils/format'
 
-export function CartItem({ item, onUpdate, onRemove }) {
+export function CartItem({ item, currency = '₸', onUpdate, onRemove }) {
   const last = item.qty <= 1
 
   return (
@@ -27,7 +27,7 @@ export function CartItem({ item, onUpdate, onRemove }) {
               <Plus className="w-4 h-4" />
             </button>
           </div>
-          <span className="line-total">{tenge(item.price * item.qty)}</span>
+          <span className="line-total">{formatPrice(item.price * item.qty, currency)}</span>
         </div>
       </div>
     </div>

@@ -2,10 +2,10 @@ import React from 'react'
 import { SearchX } from 'lucide-react'
 import { FoodCard } from './FoodCard'
 
-// cart и onUpdate необязательны: если передать, на блюдах появится счётчик «− 2 +»
-export function MenuGrid({ items, activeCategory, searchQuery, onAdd, onDetail, cart, onUpdate }) {
+export function MenuGrid({ items, categories = [], currency = '₸', activeCategory, searchQuery, onAdd, onDetail, cart, onUpdate }) {
+  const availableItems = items.filter((item) => item.available !== false)
   const query = searchQuery.trim().toLowerCase()
-  const filtered = items.filter((item) => {
+  const filtered = availableItems.filter((item) => {
     const matchCategory = activeCategory === 'Все' || item.category === activeCategory
     const matchSearch = `${item.name} ${item.description || ''}`.toLowerCase().includes(query)
     return matchCategory && matchSearch
@@ -22,16 +22,21 @@ export function MenuGrid({ items, activeCategory, searchQuery, onAdd, onDetail, 
   }
 
   const showAll = activeCategory === 'Все' && !query
-  // блюда с меткой (badge) выносим наверх крупными фото
   const featured = showAll ? filtered.filter((item) => item.badge) : []
 
   const groups = []
   if (showAll) {
+    // Соблюдаем порядок категорий, заданный в админке
+    const order = [...categories]
     filtered.forEach((item) => {
       const title = item.category || 'Меню'
-      const group = groups.find((g) => g.title === title)
-      if (group) group.items.push(item)
-      else groups.push({ title, items: [item] })
+      if (!order.includes(title)) order.push(title)
+    })
+    order.forEach((title) => {
+      const groupItems = filtered.filter((item) => (item.category || 'Меню') === title)
+      if (groupItems.length > 0) {
+        groups.push({ title, items: groupItems })
+      }
     })
   } else {
     groups.push({ title: query ? `Нашлось: ${filtered.length}` : activeCategory, items: filtered })
@@ -41,6 +46,7 @@ export function MenuGrid({ items, activeCategory, searchQuery, onAdd, onDetail, 
     <FoodCard
       key={item.id}
       item={item}
+      currency={currency}
       featured={isFeatured}
       qty={cart?.[item.id]?.qty || 0}
       onUpdate={onUpdate}

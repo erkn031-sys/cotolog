@@ -1,12 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Check, Minus, Plus, UtensilsCrossed } from 'lucide-react'
-import { tenge } from './format'
+import { formatPrice } from '../utils/format'
 
-// qty и onUpdate необязательны: без них карточка показывает только кнопку «+»
-export function FoodCard({ item, onAdd, onDetail, qty = 0, onUpdate, featured = false }) {
+export function FoodCard({ item, currency = '₸', onAdd, onDetail, qty = 0, onUpdate, featured = false }) {
   const [broken, setBroken] = useState(false)
   const [done, setDone] = useState(false)
   const timer = useRef(null)
+
+  useEffect(() => {
+    setBroken(false)
+  }, [item.image])
 
   useEffect(() => () => clearTimeout(timer.current), [])
 
@@ -23,6 +26,8 @@ export function FoodCard({ item, onAdd, onDetail, qty = 0, onUpdate, featured = 
     onUpdate(String(item.id), delta)
   }
 
+  const hasDiscount = item.oldPrice && Number(item.oldPrice) > Number(item.price)
+
   return (
     <article className={featured ? 'dish dish--featured' : 'dish'} onClick={() => onDetail(item)}>
       <div className="dish-text" style={{ order: featured ? 2 : 0 }}>
@@ -31,7 +36,8 @@ export function FoodCard({ item, onAdd, onDetail, qty = 0, onUpdate, featured = 
         </button>
         {!featured && item.description && <p className="dish-desc">{item.description}</p>}
         <p className="dish-price">
-          {tenge(item.price)}
+          {formatPrice(item.price, currency)}
+          {hasDiscount && <span className="dish-oldprice">{formatPrice(item.oldPrice, currency)}</span>}
           {item.weight && <span className="dish-weight">{item.weight}</span>}
         </p>
       </div>

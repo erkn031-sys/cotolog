@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react'
-import { MessageCircle, ShoppingBag } from 'lucide-react'
+import { MapPin, MessageCircle, ShoppingBag, Trash2 } from 'lucide-react'
 import { BottomSheet } from './BottomSheet'
 import { CartItem } from './CartItem'
 import { CheckoutForm, getOrderErrors } from './CheckoutForm'
-import { tenge } from './format'
+import { cleanWhatsApp, formatPrice } from '../utils/format'
 
 export function CartBottomSheet({
   isOpen,
@@ -14,31 +14,44 @@ export function CartBottomSheet({
   subtotal,
   deliveryFee,
   freeDeliveryFrom,
+  minOrder = 0,
   deliveryType,
   onDeliveryTypeChange,
   shop,
-  onCheckout,
+  onUpdateQty,
+  onRemoveItem,
+  onClearCart,
 }) {
   const [step, setStep] = useState('cart')
   const [showErrors, setShowErrors] = useState(false)
   const [sent, setSent] = useState(false)
 
   useEffect(() => {
-    if (!isOpen) setSent(false)
+    if (!isOpen) {
+      setSent(false)
+      setStep('cart')
+    }
   }, [isOpen])
 
+  const currency = shop.currency || '₸'
   const lines = Object.entries(cart)
   const view = lines.length === 0 ? 'cart' : step
   const deliveryCost = deliveryType === 'pickup' ? 0 : deliveryFee
-  const isFreeDelivery = subtotal >= freeDeliveryFrom && deliveryType === 'delivery'
+  const isFreeDelivery = freeDeliveryFrom > 0 && subtotal >= freeDeliveryFrom && deliveryType === 'delivery'
   const finalDelivery = isFreeDelivery ? 0 : deliveryCost
   const total = subtotal + finalDelivery
 
-  const showProgress = freeDeliveryFrom > 0 && deliveryType === 'delivery'
+  const belowMinOrder = deliveryType === 'delivery' && minOrder > 0 && subtotal < minOrder
+  const minOrderLeft = Math.max(0, minOrder - subtotal)
+
+  const showProgress = freeDeliveryFrom > 0 && deliveryType === 'delivery' && !belowMinOrder
   const left = freeDeliveryFrom - subtotal
   const progress = showProgress ? Math.min((subtotal / freeDeliveryFrom) * 100, 100) : 0
 
+  const waPhone = cleanWhatsApp(shop.whatsapp)
+
   const sendOrder = () => {
+    if (belowMinOrder) return
     const errors = getOrderErrors(customerInfo, deliveryType)
     const firstError = Object.keys(errors)[0]
     if (firstError) {
@@ -50,21 +63,22 @@ export function CartBottomSheet({
     const itemsList = Object.values(cart)
       .map(
         (item, index) =>
-          `${index + 1}. ${item.name} × ${item.qty} — ${(item.price * item.qty).toLocaleString('ru-RU')} ₸`
+          `${index + 1}. ${item.name} × ${item.qty} — ${(item.price * item.qty).toLocaleString('ru-RU')} ${currency}`
       )
       .join('\n')
 
     const deliveryLabel = deliveryType === 'delivery' ? 'Доставка' : 'Самовывоз'
     const deliveryText =
-      deliveryType === 'pickup' || isFreeDelivery ? 'Бесплатно' : `${deliveryFee.toLocaleString('ru-RU')} ₸`
+      deliveryType === 'pickup' || isFreeDelivery
+        ? 'Бесплатно'
+        : `${deliveryFee.toLocaleString('ru-RU')} ${currency}`
     const paymentLabel = customerInfo.payment === 'kaspi' ? 'Kaspi QR / перевод' : 'Наличные'
-    const address = deliveryType === 'delivery' ? customerInfo.address : '—'
+    const address = deliveryType === 'delivery' ? customerInfo.address : (shop.address || 'Самовывоз')
 
-    const message = `Новый заказ — ${shop.name}\n\nСостав заказа:\n${itemsList}\n\nДоставка: ${deliveryText}\nИТОГО: ${total.toLocaleString('ru-RU')} ₸\n\nСпособ получения: ${deliveryLabel}\nАдрес: ${address}\nИмя: ${customerInfo.name}\nТелефон: ${customerInfo.phone}\nОплата: ${paymentLabel}\nКомментарий: ${customerInfo.comment || '—'}`
+    const message = `Новый заказ — ${shop.name}\n\nСостав заказа:\n${itemsList}\n\nДоставка: ${deliveryText}\nИТОГО: ${total.toLocaleString('ru-RU')} ${currency}\n\nСпособ получения: ${deliveryLabel}\nАдрес: ${address}\nИмя: ${customerInfo.name}\nТелефон: ${customerInfo.phone}\nОплата: ${paymentLabel}\nКомментарий: ${customerInfo.comment || '—'}`
 
-    const url = `https://wa.me/${shop.whatsapp}?text=${encodeURIComponent(message)}`
+    const url = `https://wa.me/${waPhone}?text=${encodeURIComponent(message)}`
 
-    // открываем сразу по нажатию: с задержкой iPhone блокирует новое окно
     const opened = window.open(url, '_blank')
     if (opened) opened.opener = null
     else window.location.href = url
@@ -76,17 +90,17 @@ export function CartBottomSheet({
       <div className="receipt-row">
         <span>Блюда</span>
         <i />
-        <span>{tenge(subtotal)}</span>
+        <span>{formatPrice(subtotal, currency)}</span>
       </div>
       <div className="receipt-row">
         <span>{deliveryType === 'pickup' ? 'Самовывоз' : 'Доставка'}</span>
         <i />
-        <span>{finalDelivery === 0 ? 'Бесплатно' : tenge(finalDelivery)}</span>
+        <span>{finalDelivery === 0 ? 'Бесплатно' : formatPrice(finalDelivery, currency)}</span>
       </div>
       <div className="receipt-row is-total">
         <span>Итого</span>
         <i style={{ borderBottom: 0 }} />
-        <span>{tenge(total)}</span>
+        <span>{formatPrice(total, currency)}</span>
       </div>
     </div>
   )
@@ -95,26 +109,61 @@ export function CartBottomSheet({
   if (view === 'checkout') {
     footer = (
       <>
-        <button type="button" onClick={sendOrder} className="cta">
+        <button
+          type="button"
+          onClick={sendOrder}
+          disabled={belowMinOrder || !waPhone}
+          className="cta"
+          style={belowMinOrder || !waPhone ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}
+        >
           <span className="flex items-center gap-2">
             <MessageCircle className="w-5 h-5" />
-            Заказать в WhatsApp
+            {!waPhone ? 'WhatsApp не указан' : 'Заказать в WhatsApp'}
           </span>
-          <span>{tenge(total)}</span>
+          <span>{formatPrice(total, currency)}</span>
         </button>
-        <p className="foot-note" aria-live="polite">
-          {sent
-            ? 'WhatsApp открыт. Заказ уйдёт, когда вы нажмёте там «Отправить».'
-            : 'Откроется чат с готовым сообщением, останется отправить.'}
-        </p>
+        {sent ? (
+          <div className="mt-2 flex items-center justify-between gap-2 text-xs px-1" aria-live="polite">
+            <span style={{ color: 'var(--muted)' }}>
+              WhatsApp открыт — нажмите «Отправить» в чате.
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                onClearCart()
+                onClose()
+              }}
+              className="font-semibold underline flex-none"
+              style={{ color: 'var(--focus)' }}
+            >
+              Очистить корзину
+            </button>
+          </div>
+        ) : (
+          <p className="foot-note" aria-live="polite">
+            Откроется чат с готовым сообщением, останется отправить.
+          </p>
+        )}
       </>
     )
   } else if (lines.length > 0) {
     footer = (
-      <button type="button" onClick={() => setStep('checkout')} className="cta">
-        <span>Оформить заказ</span>
-        <span>{tenge(total)}</span>
-      </button>
+      <>
+        <button
+          type="button"
+          onClick={() => setStep('checkout')}
+          disabled={belowMinOrder}
+          className="cta"
+          style={belowMinOrder ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}
+        >
+          <span>
+            {belowMinOrder
+              ? `Добавьте ещё на ${formatPrice(minOrderLeft, currency)}`
+              : 'Оформить заказ'}
+          </span>
+          <span>{formatPrice(total, currency)}</span>
+        </button>
+      </>
     )
   }
 
@@ -135,6 +184,15 @@ export function CartBottomSheet({
             onDeliveryTypeChange={onDeliveryTypeChange}
             showErrors={showErrors}
           />
+          {deliveryType === 'pickup' && shop.address && (
+            <div className="panel p-3.5 flex items-start gap-2.5 text-sm">
+              <MapPin className="w-4 h-4 mt-0.5 flex-none" style={{ color: 'var(--focus)' }} />
+              <div>
+                <p className="font-semibold">Адрес самовывоза</p>
+                <p style={{ color: 'var(--muted)' }}>{shop.address}</p>
+              </div>
+            </div>
+          )}
           {receipt}
         </>
       ) : lines.length === 0 ? (
@@ -148,13 +206,26 @@ export function CartBottomSheet({
         </div>
       ) : (
         <>
+          <div className="flex justify-end px-1">
+            <button
+              type="button"
+              onClick={onClearCart}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold py-1 px-2 rounded-lg"
+              style={{ color: 'var(--muted)' }}
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Очистить корзину
+            </button>
+          </div>
+
           <div className="panel">
             {lines.map(([id, item]) => (
               <CartItem
                 key={id}
                 item={{ ...item, id }}
-                onUpdate={(itemId, delta) => onCheckout(itemId, delta)}
-                onRemove={(itemId) => onCheckout(itemId, -999)}
+                currency={currency}
+                onUpdate={onUpdateQty}
+                onRemove={onRemoveItem}
               />
             ))}
           </div>
@@ -168,9 +239,28 @@ export function CartBottomSheet({
             </button>
           </div>
 
+          {deliveryType === 'pickup' && shop.address && (
+            <div className="panel p-3.5 flex items-start gap-2.5 text-sm">
+              <MapPin className="w-4 h-4 mt-0.5 flex-none" style={{ color: 'var(--focus)' }} />
+              <div>
+                <p className="font-semibold">Самовывоз по адресу</p>
+                <p style={{ color: 'var(--muted)' }}>{shop.address}</p>
+              </div>
+            </div>
+          )}
+
+          {belowMinOrder && (
+            <div className="free" style={{ color: 'var(--danger)' }}>
+              Минимальный заказ для доставки — {formatPrice(minOrder, currency)}. Добавьте ещё на{' '}
+              {formatPrice(minOrderLeft, currency)} или выберите самовывоз.
+            </div>
+          )}
+
           {showProgress && (
             <div className="free">
-              {left > 0 ? `До бесплатной доставки осталось ${tenge(left)}` : 'Доставка для этого заказа бесплатная'}
+              {left > 0
+                ? `До бесплатной доставки осталось ${formatPrice(left, currency)}`
+                : 'Доставка для этого заказа бесплатная'}
               <div className="free-track">
                 <div className="free-fill" style={{ width: `${progress}%` }} />
               </div>

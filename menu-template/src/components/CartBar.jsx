@@ -1,8 +1,7 @@
 import React from 'react'
-import { tenge } from './format'
+import { formatPrice } from '../utils/format'
 
-// Новая кнопка корзины, закреплённая внизу экрана
-export function CartBar({ cart, onClick }) {
+export function CartBar({ cart, currency = '₸', onClick }) {
   const lines = Object.values(cart)
   const count = lines.reduce((sum, item) => sum + item.qty, 0)
   if (!count) return null
@@ -14,7 +13,7 @@ export function CartBar({ cart, onClick }) {
       <button type="button" className="cartbar" onClick={onClick}>
         <span className="cartbar-count">{count}</span>
         <span>Корзина</span>
-        <span className="cartbar-total">{tenge(sum)}</span>
+        <span className="cartbar-total">{formatPrice(sum, currency)}</span>
       </button>
     </>
   )
