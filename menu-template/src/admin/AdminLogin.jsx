@@ -1,19 +1,23 @@
 import React, { useState } from 'react'
 import { ArrowLeft, Lock } from 'lucide-react'
-import { DEFAULT_ADMIN_PIN, getAdminPin } from '../hooks/useShops'
+import { verifyAdminPin } from '../hooks/useShops'
 
-export function AdminLogin({ shopName, onSuccess, onBack }) {
+export function AdminLogin({ shopName, syncMode, isCustomPin, onSuccess, onBack }) {
   const [pin, setPin] = useState('')
   const [error, setError] = useState('')
-  const isDefaultPin = getAdminPin() === DEFAULT_ADMIN_PIN
+  const [checking, setChecking] = useState(false)
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault()
-    if (pin.trim() === getAdminPin()) {
-      setError('')
-      onSuccess()
+    if (!pin.trim() || checking) return
+    setChecking(true)
+    setError('')
+    const result = await verifyAdminPin(pin, syncMode)
+    setChecking(false)
+    if (result.ok) {
+      onSuccess(pin.trim())
     } else {
-      setError('Неверный PIN-код')
+      setError(result.error || 'Неверный PIN-код')
       setPin('')
     }
   }
@@ -52,25 +56,29 @@ export function AdminLogin({ shopName, onSuccess, onBack }) {
               autoFocus
               autoComplete="current-password"
               placeholder="••••"
-              maxLength={8}
+              maxLength={12}
               value={pin}
               onChange={(e) => {
-                setPin(e.target.value.replace(/\D/g, ''))
+                setPin(e.target.value)
                 if (error) setError('')
               }}
-              className={error ? 'input is-invalid text-center tracking-[0.35em] font-bold' : 'input text-center tracking-[0.35em] font-bold'}
+              className={
+                error
+                  ? 'input is-invalid text-center tracking-[0.35em] font-bold'
+                  : 'input text-center tracking-[0.35em] font-bold'
+              }
             />
             {error && <p className="field-error">{error}</p>}
           </div>
 
-          <button type="submit" className="cta justify-center">
-            Войти
+          <button type="submit" disabled={checking || !pin.trim()} className="cta justify-center">
+            {checking ? 'Проверяем…' : 'Войти'}
           </button>
         </form>
 
-        {isDefaultPin && (
+        {!isCustomPin && (
           <p className="text-xs text-center mt-4" style={{ color: 'var(--muted)' }}>
-            PIN по умолчанию: <strong style={{ color: 'var(--ink)' }}>1234</strong> — смените его в настройках
+            PIN по умолчанию: <strong style={{ color: 'var(--ink)' }}>1234</strong>
           </p>
         )}
       </div>

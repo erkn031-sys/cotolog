@@ -1,10 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react'
 import {
+  AlertCircle,
+  Check,
+  Cloud,
+  CloudOff,
   ExternalLink,
   FolderKanban,
+  Loader2,
   LogOut,
   Settings,
-  UploadCloud,
+  Store,
   UtensilsCrossed,
 } from 'lucide-react'
 import { MenuTab } from './MenuTab'
@@ -17,7 +22,7 @@ const TABS = [
   { id: 'menu', label: 'Блюда', icon: UtensilsCrossed },
   { id: 'categories', label: 'Категории', icon: FolderKanban },
   { id: 'settings', label: 'Заведение', icon: Settings },
-  { id: 'publish', label: 'Публикация', icon: UploadCloud },
+  { id: 'shops', label: 'Заведения', icon: Store },
 ]
 
 export function AdminPanel({
@@ -66,9 +71,56 @@ export function AdminPanel({
     setEditingDish(null)
   }
 
+  const renderSyncPill = () => {
+    if (store.syncMode === 'cloud') {
+      if (store.saveStatus === 'saving') {
+        return (
+          <span className="admin-sync-pill">
+            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            <span className="hidden sm:inline">Сохраняем…</span>
+          </span>
+        )
+      }
+      if (store.saveStatus === 'error') {
+        return (
+          <button
+            type="button"
+            onClick={() => store.retrySave()}
+            className="admin-sync-pill is-error"
+            title={store.saveError || 'Ошибка сохранения — нажмите, чтобы повторить'}
+          >
+            <AlertCircle className="w-3.5 h-3.5" />
+            <span>Повторить</span>
+          </button>
+        )
+      }
+      return (
+        <span className="admin-sync-pill is-ok" title="Все изменения автоматически сохраняются в облако">
+          {store.saveStatus === 'saved' ? <Check className="w-3.5 h-3.5" /> : <Cloud className="w-3.5 h-3.5" />}
+          <span className="hidden sm:inline">{store.saveStatus === 'saved' ? 'Сохранено' : 'Облако'}</span>
+        </span>
+      )
+    }
+
+    if (store.syncMode === 'unconfigured') {
+      return (
+        <button
+          type="button"
+          onClick={() => setTab('shops')}
+          className="admin-sync-pill is-warn"
+          title="Подключите Upstash Redis в Vercel для автосохранения"
+        >
+          <CloudOff className="w-3.5 h-3.5" />
+          <span className="hidden sm:inline">Подключить облако</span>
+        </button>
+      )
+    }
+
+    return null
+  }
+
   return (
     <div className="admin-shell min-h-screen pb-16">
-      {/* Верхняя панель */}
       <header className="admin-header">
         <div className="admin-container">
           <div className="flex items-center justify-between gap-2">
@@ -93,6 +145,7 @@ export function AdminPanel({
             </div>
 
             <div className="flex items-center gap-1.5 flex-none">
+              {renderSyncPill()}
               <button type="button" onClick={onOpenStorefront} className="admin-btn-soft">
                 <ExternalLink className="w-4 h-4" />
                 <span className="hidden sm:inline">Витрина</span>
@@ -120,7 +173,7 @@ export function AdminPanel({
               >
                 <Icon className="w-4 h-4" />
                 <span>{label}</span>
-                {id === 'publish' && store.hasLocalEdits && <span className="admin-tab-dot" />}
+                {id === 'shops' && store.syncMode === 'unconfigured' && <span className="admin-tab-dot" />}
               </button>
             ))}
           </nav>
@@ -128,6 +181,15 @@ export function AdminPanel({
       </header>
 
       <main className="admin-container pt-4">
+        {store.saveStatus === 'error' && store.saveError && (
+          <div className="admin-alert is-danger mb-4 flex items-center justify-between gap-3" role="alert">
+            <span>{store.saveError}</span>
+            <button type="button" onClick={() => store.retrySave()} className="admin-btn-danger-xs flex-none">
+              Повторить
+            </button>
+          </div>
+        )}
+
         {store.storageError && (
           <div className="admin-alert is-danger mb-4" role="alert">
             {store.storageError}
@@ -177,17 +239,29 @@ export function AdminPanel({
         {tab === 'settings' && (
           <SettingsTab
             shop={shop}
+            syncMode={store.syncMode}
+            isCustomPin={store.isCustomPin}
             onUpdateShop={(patch) => store.updateShop(shop.id, patch)}
             onToast={showToast}
           />
         )}
 
-        {tab === 'publish' && (
+        {tab === 'shops' && (
           <ShopsPublishTab
             shops={store.shops}
             activeShopId={shop.id}
             defaultShopId={store.defaultShopId}
-            hasLocalEdits={store.hasLocalEdits}
+            syncMode={store.syncMode}
+            serverHasData={store.serverHasData}
+            lastSavedAt={store.lastSavedAt}
+            onRefreshServer={async () => {
+              const res = await store.refreshFromServer()
+              showToast(res.ok ? 'Данные обновлены с сервера' : 'Не удалось обновить')
+            }}
+            onSaveNow={async () => {
+              const ok = await store.retrySave()
+              showToast(ok ? 'Сохранено в облако' : 'Ошибка сохранения')
+            }}
             onSelectShop={onSelectShop}
             onCreateShop={store.createShop}
             onDuplicateShop={store.duplicateShop}

@@ -1204,6 +1204,31 @@
     animation: fade-in 0.18s ease-out;
     white-space: nowrap;
   }
+  .admin-sync-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 34px;
+    padding: 0 10px;
+    border-radius: 999px;
+    background: var(--soft);
+    color: var(--muted);
+    font-size: 12.5px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .admin-sync-pill.is-ok {
+    background: var(--tint);
+    color: var(--focus);
+  }
+  .admin-sync-pill.is-warn {
+    background: rgb(255 190 46 / 0.2);
+    color: var(--ink);
+  }
+  .admin-sync-pill.is-error {
+    background: rgb(180 55 28 / 0.16);
+    color: var(--danger);
+  }
 }
 
 @layer utilities {

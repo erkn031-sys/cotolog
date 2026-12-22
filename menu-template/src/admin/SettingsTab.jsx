@@ -2,11 +2,11 @@ import React, { useState } from 'react'
 import { Check, Moon, Shield, Sun } from 'lucide-react'
 import { BRAND_PRESETS } from '../utils/theme'
 import { cleanWhatsApp } from '../utils/format'
-import { getAdminPin, setAdminPin } from '../hooks/useShops'
+import { getLocalAdminPin, setLocalAdminPin } from '../hooks/useShops'
 
 const CURRENCY_PRESETS = ['₸', '₽', '$', '€', 'с']
 
-export function SettingsTab({ shop, onUpdateShop, onToast }) {
+export function SettingsTab({ shop, syncMode, isCustomPin, onUpdateShop, onToast }) {
   const [oldPin, setOldPin] = useState('')
   const [newPin, setNewPin] = useState('')
   const [pinMsg, setPinMsg] = useState('')
@@ -16,7 +16,7 @@ export function SettingsTab({ shop, onUpdateShop, onToast }) {
 
   const handlePinChange = (e) => {
     e.preventDefault()
-    if (oldPin.trim() !== getAdminPin()) {
+    if (oldPin.trim() !== getLocalAdminPin()) {
       setPinMsg('Текущий PIN указан неверно')
       return
     }
@@ -24,7 +24,7 @@ export function SettingsTab({ shop, onUpdateShop, onToast }) {
       setPinMsg('Новый PIN должен содержать от 4 до 8 цифр')
       return
     }
-    setAdminPin(newPin.trim())
+    setLocalAdminPin(newPin.trim())
     setOldPin('')
     setNewPin('')
     setPinMsg('')
@@ -36,7 +36,6 @@ export function SettingsTab({ shop, onUpdateShop, onToast }) {
 
   return (
     <div className="space-y-4">
-      {/* Информация о заведении */}
       <section className="panel p-4 space-y-4">
         <h2 className="text-base font-extrabold">О заведении</h2>
 
@@ -114,7 +113,6 @@ export function SettingsTab({ shop, onUpdateShop, onToast }) {
         </div>
       </section>
 
-      {/* Заказы и доставка */}
       <section className="panel p-4 space-y-4">
         <h2 className="text-base font-extrabold">WhatsApp и доставка</h2>
 
@@ -208,7 +206,6 @@ export function SettingsTab({ shop, onUpdateShop, onToast }) {
         </div>
       </section>
 
-      {/* Внешний вид */}
       <section className="panel p-4 space-y-4">
         <h2 className="text-base font-extrabold">Оформление витрины</h2>
 
@@ -269,37 +266,46 @@ export function SettingsTab({ shop, onUpdateShop, onToast }) {
         </div>
       </section>
 
-      {/* PIN-код */}
       <section className="panel p-4 space-y-3">
         <div className="flex items-center gap-2">
           <Shield className="w-4 h-4" style={{ color: 'var(--focus)' }} />
           <h2 className="text-base font-extrabold">PIN-код для входа</h2>
         </div>
-        <form onSubmit={handlePinChange} className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-          <input
-            type="password"
-            inputMode="numeric"
-            placeholder="Текущий PIN"
-            value={oldPin}
-            onChange={(e) => setOldPin(e.target.value.replace(/\D/g, ''))}
-            className="input"
-          />
-          <input
-            type="password"
-            inputMode="numeric"
-            placeholder="Новый PIN (4–8 цифр)"
-            value={newPin}
-            onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ''))}
-            className="input"
-          />
-          <button type="submit" className="admin-btn-primary justify-center">
-            Сменить PIN
-          </button>
-        </form>
-        {pinMsg && <p className="field-error mt-1">{pinMsg}</p>}
-        <p className="text-xs" style={{ color: 'var(--muted)' }}>
-          PIN хранится в этом браузере и защищает админку от случайного входа с экрана. Для многопользовательской защиты нужен сервер.
-        </p>
+
+        {syncMode === 'local' ? (
+          <>
+            <form onSubmit={handlePinChange} className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <input
+                type="password"
+                inputMode="numeric"
+                placeholder="Текущий PIN"
+                value={oldPin}
+                onChange={(e) => setOldPin(e.target.value.replace(/\D/g, ''))}
+                className="input"
+              />
+              <input
+                type="password"
+                inputMode="numeric"
+                placeholder="Новый PIN (4–8 цифр)"
+                value={newPin}
+                onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ''))}
+                className="input"
+              />
+              <button type="submit" className="admin-btn-primary justify-center">
+                Сменить PIN
+              </button>
+            </form>
+            {pinMsg && <p className="field-error mt-1">{pinMsg}</p>}
+          </>
+        ) : (
+          <p className="text-xs leading-relaxed" style={{ color: 'var(--muted)' }}>
+            {isCustomPin
+              ? 'Используется ваш серверный PIN-код из Vercel. Чтобы сменить его, обновите переменную '
+              : 'Сейчас используется стандартный PIN 1234. Чтобы поставить свой пароль, добавьте переменную '}
+            <code>ADMIN_PIN</code> в <strong>Vercel → Settings → Environment Variables</strong> и нажмите{' '}
+            <strong>Redeploy</strong>.
+          </p>
+        )}
       </section>
     </div>
   )

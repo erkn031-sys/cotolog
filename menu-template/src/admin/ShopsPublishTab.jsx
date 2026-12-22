@@ -1,24 +1,42 @@
 import React, { useRef, useState } from 'react'
 import {
-  Check,
+  Cloud,
+  CloudOff,
   Copy,
   Download,
-  FileCode2,
   Link2,
   Plus,
+  RefreshCw,
   RotateCcw,
   Star,
   Store,
   Trash2,
   Upload,
 } from 'lucide-react'
-import { generateShopsModule } from '../utils/format'
+
+function formatTime(iso) {
+  if (!iso) return ''
+  try {
+    return new Date(iso).toLocaleString('ru-RU', {
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+  } catch {
+    return ''
+  }
+}
 
 export function ShopsPublishTab({
   shops,
   activeShopId,
   defaultShopId,
-  hasLocalEdits,
+  syncMode,
+  serverHasData,
+  lastSavedAt,
+  onRefreshServer,
+  onSaveNow,
   onSelectShop,
   onCreateShop,
   onDuplicateShop,
@@ -30,7 +48,6 @@ export function ShopsPublishTab({
 }) {
   const importRef = useRef(null)
   const [newShopName, setNewShopName] = useState('')
-  const [copiedCode, setCopiedCode] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
   const [confirmDeleteId, setConfirmDeleteId] = useState(null)
 
@@ -55,38 +72,16 @@ export function ShopsPublishTab({
     }
   }
 
-  const downloadFile = (filename, content, type) => {
-    const blob = new Blob([content], { type })
+  const handleExportJson = () => {
+    const json = JSON.stringify({ shops, defaultShopId }, null, 2)
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = filename
+    a.download = 'menu-backup.json'
     a.click()
     URL.revokeObjectURL(url)
-  }
-
-  const handleDownloadShopsJs = () => {
-    const code = generateShopsModule(shops, defaultShopId)
-    downloadFile('shops.js', code, 'text/javascript;charset=utf-8')
-    onToast('Файл shops.js скачан')
-  }
-
-  const handleCopyShopsJs = async () => {
-    const code = generateShopsModule(shops, defaultShopId)
-    try {
-      await navigator.clipboard.writeText(code)
-      setCopiedCode(true)
-      onToast('Код shops.js скопирован')
-      setTimeout(() => setCopiedCode(false), 1800)
-    } catch {
-      onToast('Не удалось скопировать — используйте скачивание')
-    }
-  }
-
-  const handleExportJson = () => {
-    const json = JSON.stringify({ shops, defaultShopId }, null, 2)
-    downloadFile('menu-backup.json', json, 'application/json;charset=utf-8')
-    onToast('Резервная копия JSON скачана')
+    onToast('Резервная копия скачана')
   }
 
   const handleImportJson = async (e) => {
@@ -101,83 +96,73 @@ export function ShopsPublishTab({
       }
       const next = onImportData(parsed)
       onSelectShop(next.defaultShopId)
-      onToast('Данные импортированы')
+      onToast('Резервная копия восстановлена')
     } catch {
-      onToast('Ошибка импорта: выберите JSON, созданный этой админкой')
+      onToast('Ошибка импорта: выберите JSON-бэкап этой админки')
     }
   }
 
   return (
     <div className="space-y-4">
-      {/* Публикация на сайт */}
-      <section className="panel p-4 space-y-3.5">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h2 className="text-base font-extrabold">Публикация меню на сайт</h2>
-            <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--muted)' }}>
-              Сейчас все правки сохраняются мгновенно в этом браузере. Так как сайт статический (без базы данных),
-              чтобы обновления увидели все клиенты — скачайте готовый <code>shops.js</code> и замените{' '}
-              <code>src/data/shops.js</code> в проекте.
-            </p>
-          </div>
-          <span className={hasLocalEdits ? 'admin-stat is-warn flex-none' : 'admin-stat flex-none'}>
-            {hasLocalEdits ? 'Есть правки' : 'Синхронно'}
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <button type="button" onClick={handleDownloadShopsJs} className="admin-btn-primary justify-center">
-            <FileCode2 className="w-4 h-4" />
-            Скачать shops.js
-          </button>
-          <button type="button" onClick={handleCopyShopsJs} className="admin-btn-soft justify-center">
-            {copiedCode ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-            {copiedCode ? 'Скопировано!' : 'Копировать код shops.js'}
-          </button>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 pt-1 border-t" style={{ borderColor: 'var(--line)' }}>
-          <button type="button" onClick={handleExportJson} className="admin-btn-soft">
-            <Download className="w-4 h-4" />
-            Экспорт JSON
-          </button>
-          <button type="button" onClick={() => importRef.current?.click()} className="admin-btn-soft">
-            <Upload className="w-4 h-4" />
-            Импорт JSON
-          </button>
-          <input ref={importRef} type="file" accept="application/json,.json" className="hidden" onChange={handleImportJson} />
-
-          <div className="ml-auto">
-            {confirmReset ? (
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onResetDefaults()
-                    setConfirmReset(false)
-                    onToast('Сброшено к исходным данным')
-                  }}
-                  className="admin-btn-danger-xs"
-                >
-                  Да, сбросить
-                </button>
-                <button type="button" onClick={() => setConfirmReset(false)} className="admin-btn-soft-xs">
-                  Отмена
-                </button>
+      {/* Статус облака (Vercel + Upstash Redis) */}
+      <section className="panel p-4 space-y-3">
+        {syncMode === 'cloud' ? (
+          <>
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <Cloud className="w-5 h-5 mt-0.5 flex-none" style={{ color: 'var(--focus)' }} />
+                <div>
+                  <h2 className="text-base font-extrabold">Облако подключено</h2>
+                  <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--muted)' }}>
+                    Все изменения сохраняются автоматически и сразу появляются у всех клиентов на сайте.
+                    {lastSavedAt ? ` Последнее сохранение: ${formatTime(lastSavedAt)}.` : ''}
+                  </p>
+                </div>
               </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setConfirmReset(true)}
-                className="admin-btn-soft"
-                style={{ color: 'var(--danger)' }}
-              >
-                <RotateCcw className="w-4 h-4" />
-                Сбросить правки
+              <span className="admin-stat is-warn flex-none">Онлайн</span>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {!serverHasData && (
+                <button type="button" onClick={onSaveNow} className="admin-btn-primary">
+                  <Cloud className="w-4 h-4" />
+                  Записать стартовое меню в облако
+                </button>
+              )}
+              <button type="button" onClick={onRefreshServer} className="admin-btn-soft">
+                <RefreshCw className="w-4 h-4" />
+                Обновить с сервера
               </button>
-            )}
-          </div>
-        </div>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="flex items-start gap-2.5">
+              <CloudOff className="w-5 h-5 mt-0.5 flex-none" style={{ color: 'var(--muted)' }} />
+              <div>
+                <h2 className="text-base font-extrabold">
+                  {syncMode === 'local' ? 'Локальный режим' : 'Подключите облако за 2 минуты'}
+                </h2>
+                <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--muted)' }}>
+                  Сейчас правки сохраняются только в этом браузере. Чтобы всё сохранялось автоматически и сразу
+                  появлялось у всех клиентов без JSON и передеплоев:
+                </p>
+              </div>
+            </div>
+
+            <ol className="text-xs space-y-1.5 pl-4 list-decimal leading-relaxed" style={{ color: 'var(--ink)' }}>
+              <li>
+                Задеплойте проект на <strong>Vercel</strong> и откройте вкладку <strong>Storage → Create Database → Upstash Redis</strong> (бесплатный тариф).
+              </li>
+              <li>
+                В <strong>Settings → Environment Variables</strong> добавьте переменную <code>ADMIN_PIN</code> со своим паролем (например, <code>5829</code>).
+              </li>
+              <li>
+                Сделайте <strong>Redeploy</strong> — готово! После этого любая правка в админке мгновенно уходит в облако.
+              </li>
+            </ol>
+          </>
+        )}
       </section>
 
       {/* Управление заведениями (мульти-магазин) */}
@@ -205,9 +190,7 @@ export function ShopsPublishTab({
                 >
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-bold text-sm truncate">{s.name}</span>
-                    {isDefault && (
-                      <span className="admin-badge-pill">По умолчанию</span>
-                    )}
+                    {isDefault && <span className="admin-badge-pill">Основное</span>}
                   </div>
                   <p className="text-xs mt-0.5" style={{ color: 'var(--muted)' }}>
                     /?shop={s.id} · Блюд: {s.items.length}
@@ -220,7 +203,7 @@ export function ShopsPublishTab({
                       type="button"
                       onClick={() => {
                         onSetDefaultShop(s.id)
-                        onToast(`«${s.name}» выбрано по умолчанию`)
+                        onToast(`«${s.name}» выбрано основным`)
                       }}
                       className="admin-icon-sm"
                       title="Сделать основным"
@@ -306,6 +289,55 @@ export function ShopsPublishTab({
           </button>
         </form>
       </section>
+
+      {/* Необязательная резервная копия — спрятана под спойлер, чтобы не мешала */}
+      <details className="panel p-4">
+        <summary className="text-sm font-bold cursor-pointer select-none" style={{ color: 'var(--muted)' }}>
+          Резервная копия и сброс
+        </summary>
+        <div className="flex flex-wrap items-center gap-2 pt-3 mt-3 border-t" style={{ borderColor: 'var(--line)' }}>
+          <button type="button" onClick={handleExportJson} className="admin-btn-soft">
+            <Download className="w-4 h-4" />
+            Скачать бэкап
+          </button>
+          <button type="button" onClick={() => importRef.current?.click()} className="admin-btn-soft">
+            <Upload className="w-4 h-4" />
+            Восстановить
+          </button>
+          <input ref={importRef} type="file" accept="application/json,.json" className="hidden" onChange={handleImportJson} />
+
+          <div className="ml-auto">
+            {confirmReset ? (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onResetDefaults()
+                    setConfirmReset(false)
+                    onToast('Сброшено к исходным данным')
+                  }}
+                  className="admin-btn-danger-xs"
+                >
+                  Да, сбросить
+                </button>
+                <button type="button" onClick={() => setConfirmReset(false)} className="admin-btn-soft-xs">
+                  Отмена
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmReset(true)}
+                className="admin-btn-soft"
+                style={{ color: 'var(--danger)' }}
+              >
+                <RotateCcw className="w-4 h-4" />
+                Сбросить меню
+              </button>
+            )}
+          </div>
+        </div>
+      </details>
     </div>
   )
 }

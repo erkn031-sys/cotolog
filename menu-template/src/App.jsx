@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { Lock } from 'lucide-react'
 import { useShops } from './hooks/useShops'
 import { useCart } from './hooks/useCart'
@@ -12,7 +12,7 @@ import { CartBottomSheet } from './components/CartBottomSheet'
 import { AdminLogin } from './admin/AdminLogin'
 import { AdminPanel } from './admin/AdminPanel'
 
-const AUTH_SESSION_KEY = 'menu_template_admin_authed_v1'
+const PIN_SESSION_KEY = 'menu_template_admin_pin_session_v1'
 
 function parseRoute() {
   const params = new URLSearchParams(window.location.search)
@@ -24,15 +24,30 @@ function parseRoute() {
 }
 
 function App() {
-  const store = useShops()
   const [route, setRoute] = useState(parseRoute)
-  const [adminAuthed, setAdminAuthed] = useState(() => {
+  const [adminPin, setAdminPin] = useState(() => {
     try {
-      return sessionStorage.getItem(AUTH_SESSION_KEY) === '1'
+      return sessionStorage.getItem(PIN_SESSION_KEY) || ''
     } catch {
-      return false
+      return ''
     }
   })
+
+  const clearAdminSession = useCallback(() => {
+    try {
+      sessionStorage.removeItem(PIN_SESSION_KEY)
+    } catch {
+      // ignore
+    }
+    setAdminPin('')
+  }, [])
+
+  const store = useShops({
+    adminPin,
+    onAuthExpired: clearAdminSession,
+  })
+
+  const adminAuthed = Boolean(adminPin)
 
   const shopId =
     route.shopParam && Object.hasOwn(store.shops, route.shopParam)
@@ -84,9 +99,10 @@ function App() {
   }, [route.isAdmin, shop.name])
 
   const navigate = (nextIsAdmin, nextShopId = shopId) => {
-    const query = nextShopId && nextShopId !== store.defaultShopId
-      ? `?shop=${encodeURIComponent(nextShopId)}`
-      : ''
+    const query =
+      nextShopId && nextShopId !== store.defaultShopId
+        ? `?shop=${encodeURIComponent(nextShopId)}`
+        : ''
     const url = `${nextIsAdmin ? '/admin' : '/'}${query}`
     window.history.pushState({}, '', url)
     setRoute({ isAdmin: nextIsAdmin, shopParam: nextShopId })
@@ -97,22 +113,17 @@ function App() {
     navigate(route.isAdmin, nextId)
   }
 
-  const handleAdminLogin = () => {
+  const handleAdminLogin = (verifiedPin) => {
     try {
-      sessionStorage.setItem(AUTH_SESSION_KEY, '1')
+      sessionStorage.setItem(PIN_SESSION_KEY, verifiedPin)
     } catch {
       // ignore
     }
-    setAdminAuthed(true)
+    setAdminPin(verifiedPin)
   }
 
   const handleAdminLogout = () => {
-    try {
-      sessionStorage.removeItem(AUTH_SESSION_KEY)
-    } catch {
-      // ignore
-    }
-    setAdminAuthed(false)
+    clearAdminSession()
     navigate(false, shopId)
   }
 
@@ -121,6 +132,8 @@ function App() {
       return (
         <AdminLogin
           shopName={shop.name}
+          syncMode={store.syncMode}
+          isCustomPin={store.isCustomPin}
           onSuccess={handleAdminLogin}
           onBack={() => navigate(false, shopId)}
         />

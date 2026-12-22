@@ -34,7 +34,7 @@ export function slugifyId(text = '') {
   )
 }
 
-export function compressImageFile(file, maxDimension = 720, quality = 0.78) {
+export function compressImageFile(file, maxDimension = 640, quality = 0.74) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onerror = () => reject(new Error('Не удалось прочитать файл'))
