@@ -6,6 +6,7 @@ import { ShopHeader } from './components/ShopHeader'
 import { StickyNav } from './components/StickyNav'
 import { MenuGrid } from './components/MenuGrid'
 import { CartBottomSheet } from './components/CartBottomSheet'
+import { AdminPanel } from './components/AdminPanel'
 
 function App() {
   const [shopId, setShopId] = useState(defaultShopId)
@@ -18,7 +19,7 @@ function App() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
     const shop = params.get('shop')
-    if (shop && shops[shop]) {
+    if (shop && (shops[shop] || shop === 'admin')) {
       setShopId(shop)
     } else {
       setShopId(defaultShopId)
@@ -26,6 +27,11 @@ function App() {
   }, [])
 
   const shop = shops[shopId]
+
+  // Админ-панель
+  if (shopId === 'admin') {
+    return <AdminPanel onBack={() => setShopId(defaultShopId)} />
+  }
 
   // Защита: если заведение не найдено, показываем сообщение вместо белого экрана
   if (!shop) {
@@ -36,7 +42,7 @@ function App() {
             Заведение не найдено
           </h2>
           <p className="text-gray-500 dark:text-gray-400">
-            Проверьте параметр URL: <code>?shop=sushi</code> или <code>?shop=doner</code>
+            Проверьте параметр URL: <code>?shop=sushi</code> или <code>?shop=admin</code> для админки
           </p>
         </div>
       </div>
