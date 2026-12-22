@@ -1,39 +1,68 @@
 import React from 'react'
+import { SearchX } from 'lucide-react'
 import { FoodCard } from './FoodCard'
 
-export function MenuGrid({ items, activeCategory, searchQuery, onAdd, onDetail }) {
+// cart и onUpdate необязательны: если передать, на блюдах появится счётчик «− 2 +»
+export function MenuGrid({ items, activeCategory, searchQuery, onAdd, onDetail, cart, onUpdate }) {
+  const query = searchQuery.trim().toLowerCase()
   const filtered = items.filter((item) => {
-    const matchCategory =
-      activeCategory === 'Все' || item.category === activeCategory
-    const matchSearch =
-      item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.description.toLowerCase().includes(searchQuery.toLowerCase())
+    const matchCategory = activeCategory === 'Все' || item.category === activeCategory
+    const matchSearch = `${item.name} ${item.description || ''}`.toLowerCase().includes(query)
     return matchCategory && matchSearch
   })
 
   if (filtered.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-16 text-center">
-        <div className="w-16 h-16 rounded-full bg-gray-100 flex items-center justify-center mb-4">
-          <svg className="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-        </div>
-        <p className="text-gray-500 text-sm">Ничего не найдено</p>
+      <div className="empty">
+        <SearchX className="w-10 h-10 mb-2" />
+        <strong>Ничего не нашлось</strong>
+        <p>Попробуйте другое название или другую категорию.</p>
       </div>
     )
   }
 
+  const showAll = activeCategory === 'Все' && !query
+  // блюда с меткой (badge) выносим наверх крупными фото
+  const featured = showAll ? filtered.filter((item) => item.badge) : []
+
+  const groups = []
+  if (showAll) {
+    filtered.forEach((item) => {
+      const title = item.category || 'Меню'
+      const group = groups.find((g) => g.title === title)
+      if (group) group.items.push(item)
+      else groups.push({ title, items: [item] })
+    })
+  } else {
+    groups.push({ title: query ? `Нашлось: ${filtered.length}` : activeCategory, items: filtered })
+  }
+
+  const renderCard = (item, isFeatured) => (
+    <FoodCard
+      key={item.id}
+      item={item}
+      featured={isFeatured}
+      qty={cart?.[item.id]?.qty || 0}
+      onUpdate={onUpdate}
+      onAdd={onAdd}
+      onDetail={onDetail}
+    />
+  )
+
   return (
-    <div className="grid grid-cols-2 gap-3 px-4 py-4">
-      {filtered.map((item) => (
-        <FoodCard
-          key={item.id}
-          item={item}
-          onAdd={onAdd}
-          onDetail={onDetail}
-        />
+    <main className="menu">
+      {featured.length > 1 && (
+        <section>
+          <h2 className="menu-title">Советуем</h2>
+          <div className="featured">{featured.map((item) => renderCard(item, true))}</div>
+        </section>
+      )}
+      {groups.map((group) => (
+        <section key={group.title}>
+          <h2 className="menu-title">{group.title}</h2>
+          <div>{group.items.map((item) => renderCard(item, false))}</div>
+        </section>
       ))}
-    </div>
+    </main>
   )
 }

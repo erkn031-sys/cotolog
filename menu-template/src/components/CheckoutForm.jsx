@@ -1,144 +1,170 @@
 import React, { useState } from 'react'
-import { User, Phone, MapPin, CreditCard, MessageSquare } from 'lucide-react'
+import { Banknote, QrCode } from 'lucide-react'
 
-export function CheckoutForm({ customerInfo, onCustomerChange, deliveryType, onDeliveryTypeChange }) {
-  const [errors, setErrors] = useState({})
+// цифры номера без +7
+export function phoneDigits(stored = '') {
+  const value = String(stored).trim()
+  if (value.startsWith('+7')) return value.slice(2).replace(/\D/g, '')
+  const digits = value.replace(/\D/g, '')
+  return digits.length === 11 && /^[78]/.test(digits) ? digits.slice(1) : digits
+}
+
+// «701 234-56-78» для поля ввода
+function formatNational(d) {
+  let out = d.slice(0, 3)
+  if (d.length > 3) out += ` ${d.slice(3, 6)}`
+  if (d.length > 6) out += `-${d.slice(6, 8)}`
+  if (d.length > 8) out += `-${d.slice(8)}`
+  return out
+}
+
+// «+7 (701) 234-56-78» для заказа
+function formatFull(d) {
+  if (!d) return ''
+  let out = `+7 (${d.slice(0, 3)}`
+  if (d.length > 3) out += `) ${d.slice(3, 6)}`
+  if (d.length > 6) out += `-${d.slice(6, 8)}`
+  if (d.length > 8) out += `-${d.slice(8)}`
+  return out
+}
+
+export function getOrderErrors(info, deliveryType) {
+  const errors = {}
+  const digits = phoneDigits(info.phone)
+  if (!info.name?.trim()) errors.name = 'Напишите, как вас зовут'
+  if (!digits) errors.phone = 'Нужен номер, чтобы подтвердить заказ'
+  else if (digits.length < 10) errors.phone = 'Номер неполный: после +7 нужно 10 цифр'
+  else if (digits.length > 10) errors.phone = 'Лишняя цифра: +7 уже стоит слева'
+  if (deliveryType === 'delivery' && !info.address?.trim()) errors.address = 'Укажите, куда доставить'
+  return errors
+}
+
+export function CheckoutForm({ customerInfo, onCustomerChange, deliveryType, onDeliveryTypeChange, showErrors }) {
   const [touched, setTouched] = useState({})
+  const errors = getOrderErrors(customerInfo, deliveryType)
+  const payment = customerInfo.payment === 'kaspi' ? 'kaspi' : 'cash'
 
-  const validate = () => {
-    const newErrors = {}
-    if (!customerInfo.name?.trim()) newErrors.name = 'Введите имя'
-    if (!customerInfo.phone?.trim()) newErrors.phone = 'Введите телефон'
-    else if (!/^\+?7\s?\(\d{3}\)\s?\d{3}[- ]?\d{2}[- ]?\d{2}$/.test(customerInfo.phone)) {
-      newErrors.phone = 'Некорректный номер'
-    }
-    if (deliveryType === 'delivery' && !customerInfo.address?.trim()) {
-      newErrors.address = 'Введите адрес'
-    }
-    return newErrors
+  const set = (field, value) => onCustomerChange({ ...customerInfo, [field]: value })
+  const touch = (field) => () => setTouched((prev) => ({ ...prev, [field]: true }))
+  const errorOf = (field) => (showErrors || touched[field] ? errors[field] : null)
+
+  const onPhone = (e) => {
+    let digits = e.target.value.replace(/\D/g, '')
+    // вставили или подставили номер целиком, вместе с 7 или 8
+    const pasted = digits.length - phoneDigits(customerInfo.phone).length > 1
+    if (pasted && digits.length === 11 && /^[78]/.test(digits)) digits = digits.slice(1)
+    // набирают по привычке с 8
+    if (digits.startsWith('8')) digits = digits.slice(1)
+    set('phone', formatFull(digits.slice(0, 11)))
   }
 
-  const handleBlur = (field) => {
-    setTouched((prev) => ({ ...prev, [field]: true }))
-  }
+  const fieldProps = (field) => ({
+    id: `order-${field}`,
+    onBlur: touch(field),
+    'aria-invalid': Boolean(errorOf(field)),
+    'aria-describedby': errorOf(field) ? `order-${field}-error` : undefined,
+  })
 
-  const handleChange = (field, value) => {
-    setCustomerInfo((prev) => ({ ...prev, [field]: value }))
-    if (errors[field]) {
-      setErrors((prev) => { const next = { ...prev }; delete next[field]; return next })
-    }
-  }
-
-  const formatPhone = (value) => {
-    const digits = value.replace(/\D/g, '')
-    if (digits.length === 0) return ''
-    if (digits.length <= 1) return '+'
-    if (digits.length <= 4) return `+7 (${digits.slice(1)}`
-    if (digits.length <= 7) return `+7 (${digits.slice(1, 4)}) ${digits.slice(4)}`
-    if (digits.length <= 9) return `+7 (${digits.slice(1, 4)}) ${digits.slice(4, 7)}-${digits.slice(7)}`
-    return `+7 (${digits.slice(1, 4)}) ${digits.slice(4, 7)}-${digits.slice(7, 9)}-${digits.slice(9, 11)}`
-  }
-
-  const showError = (field) => touched[field] && errors[field]
+  const error = (field) =>
+    errorOf(field) && (
+      <p className="field-error" id={`order-${field}-error`}>
+        {errorOf(field)}
+      </p>
+    )
 
   return (
-    <form className="space-y-4">
-      <div className="space-y-2">
-        <label className="flex items-center gap-2 text-xs font-semibold text-gray-600 uppercase tracking-wider">
-          <User className="w-3 h-3" /> Имя
-        </label>
-        <input
-          type="text"
-          placeholder="Как вас зовут?"
-          value={customerInfo.name || ''}
-          onChange={(e) => handleChange('name', e.target.value)}
-          onBlur={() => handleBlur('name')}
-          className={`w-full px-4 py-3 bg-white border rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all text-sm ${
-            showError('name') ? 'border-red-500 ring-2 ring-red-200' : 'border-gray-200'
-          }`}
-        />
-        {showError('name') && (
-          <p className="text-xs text-red-600">{errors.name}</p>
-        )}
+    <form className="space-y-4" onSubmit={(e) => e.preventDefault()} noValidate>
+      <div className="seg">
+        <button type="button" aria-pressed={deliveryType === 'delivery'} onClick={() => onDeliveryTypeChange('delivery')}>
+          Доставка
+        </button>
+        <button type="button" aria-pressed={deliveryType === 'pickup'} onClick={() => onDeliveryTypeChange('pickup')}>
+          Самовывоз
+        </button>
       </div>
 
-      <div className="space-y-2">
-        <label className="flex items-center gap-2 text-xs font-semibold text-gray-600 uppercase tracking-wider">
-          <Phone className="w-3 h-3" /> Телефон
+      <div>
+        <label className="field-label" htmlFor="order-name">
+          Имя
         </label>
         <input
-          type="tel"
-          placeholder="+7 (___) ___-__-__"
-          value={customerInfo.phone || ''}
-          onChange={(e) => handleChange('phone', formatPhone(e.target.value))}
-          onBlur={() => handleBlur('phone')}
-          className={`w-full px-4 py-3 bg-white border rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all text-sm ${
-            showError('phone') ? 'border-red-500 ring-2 ring-red-200' : 'border-gray-200'
-          }`}
+          {...fieldProps('name')}
+          type="text"
+          autoComplete="name"
+          enterKeyHint="next"
+          placeholder="Как к вам обращаться"
+          value={customerInfo.name || ''}
+          onChange={(e) => set('name', e.target.value)}
+          className={errorOf('name') ? 'input is-invalid' : 'input'}
         />
-        {showError('phone') && (
-          <p className="text-xs text-red-600">{errors.phone}</p>
-        )}
+        {error('name')}
+      </div>
+
+      <div>
+        <label className="field-label" htmlFor="order-phone">
+          Телефон
+        </label>
+        <div className={errorOf('phone') ? 'input is-invalid' : 'input'}>
+          <span className="font-semibold">+7</span>
+          <input
+            {...fieldProps('phone')}
+            type="tel"
+            autoComplete="tel-national"
+            enterKeyHint="next"
+            placeholder="701 234-56-78"
+            value={formatNational(phoneDigits(customerInfo.phone))}
+            onChange={onPhone}
+          />
+        </div>
+        {error('phone')}
       </div>
 
       {deliveryType === 'delivery' && (
-        <div className="space-y-2">
-          <label className="flex items-center gap-2 text-xs font-semibold text-gray-600 uppercase tracking-wider">
-            <MapPin className="w-3 h-3" /> Адрес доставки
+        <div>
+          <label className="field-label" htmlFor="order-address">
+            Адрес доставки
           </label>
           <input
+            {...fieldProps('address')}
             type="text"
-            placeholder="Улица, дом, кв/подъезд"
+            autoComplete="street-address"
+            enterKeyHint="next"
+            placeholder="Улица, дом, квартира, подъезд"
             value={customerInfo.address || ''}
-            onChange={(e) => handleChange('address', e.target.value)}
-            onBlur={() => handleBlur('address')}
-            className={`w-full px-4 py-3 bg-white border rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all text-sm ${
-              showError('address') ? 'border-red-500 ring-2 ring-red-200' : 'border-gray-200'
-            }`}
+            onChange={(e) => set('address', e.target.value)}
+            className={errorOf('address') ? 'input is-invalid' : 'input'}
           />
-          {showError('address') && (
-            <p className="text-xs text-red-600">{errors.address}</p>
-          )}
+          {error('address')}
         </div>
       )}
-      <div className="space-y-2">
-        <label className="flex items-center gap-2 text-xs font-semibold text-gray-600 uppercase tracking-wider">
-          <CreditCard className="w-3 h-3" /> Способ оплаты
-        </label>
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            onClick={() => handleChange('payment', 'kaspi')}
-            className={`px-4 py-2.5 rounded-xl text-sm font-medium border transition-all ${
-              customerInfo.payment === 'kaspi'
-                ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm shadow-indigo-200'
-                : 'bg-white border-gray-200 text-gray-700 hover:border-gray-300'
-            }`}
-          >
+
+      <div>
+        <p className="field-label" id="order-payment">
+          Оплата
+        </p>
+        <div className="pay" role="radiogroup" aria-labelledby="order-payment">
+          <button type="button" role="radio" aria-checked={payment === 'kaspi'} onClick={() => set('payment', 'kaspi')}>
+            <QrCode className="w-6 h-6" />
             Kaspi QR / перевод
           </button>
-          <button
-            onClick={() => handleChange('payment', 'cash')}
-            className={`px-4 py-2.5 rounded-xl text-sm font-medium border transition-all ${
-              customerInfo.payment === 'cash'
-                ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm shadow-indigo-200'
-                : 'bg-white border-gray-200 text-gray-700 hover:border-gray-300'
-            }`}
-          >
+          <button type="button" role="radio" aria-checked={payment === 'cash'} onClick={() => set('payment', 'cash')}>
+            <Banknote className="w-6 h-6" />
             Наличные
           </button>
         </div>
       </div>
 
-      <div className="space-y-2">
-        <label className="flex items-center gap-2 text-xs font-semibold text-gray-600 uppercase tracking-wider">
-          <MessageSquare className="w-3 h-3" /> Комментарий к заказу
+      <div>
+        <label className="field-label" htmlFor="order-comment">
+          Комментарий
         </label>
         <textarea
-          placeholder="Например: приборы, без лука, позвонить за 10 минут"
-          value={customerInfo.comment || ''}
-          onChange={(e) => handleChange('comment', e.target.value)}
+          id="order-comment"
           rows={3}
-          className="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all text-sm resize-none"
+          placeholder="Без лука, приборы, позвонить за 10 минут"
+          value={customerInfo.comment || ''}
+          onChange={(e) => set('comment', e.target.value)}
+          className="input"
         />
       </div>
     </form>
