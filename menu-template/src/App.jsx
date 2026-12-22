@@ -69,7 +69,6 @@ function App() {
   const handleAddItem = useCallback(
     (item) => {
       addItem(item)
-      setCartOpen(true)
     },
     [addItem]
   )
